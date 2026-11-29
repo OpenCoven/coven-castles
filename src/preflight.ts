@@ -817,6 +817,19 @@ function isProviderMetadata(value: unknown): value is UnknownRecord & { platform
   );
 }
 
+function agreesWithLegacyMetadata(observed: UnknownRecord, metadata: UnknownRecord): boolean {
+  // Legacy false and zero can represent folded absence. A positive reading
+  // must survive negotiation, and every legacy field is required on the wire.
+  for (const key of ["autoDestroyAtConfigured", "linkedSandbox", "warmPool"]) {
+    const legacy = observed[key];
+    if (typeof legacy !== "boolean" || (legacy && metadata[key] !== true)) {
+      return false;
+    }
+  }
+  const volumes = countOf(observed.volumes);
+  return volumes !== null && volumes <= 1024 && (volumes === 0 || metadata.volumes === volumes);
+}
+
 function parseBody(body: unknown, binding: Binding, details: boolean): Inspection {
   if (!isRecord(body) || body.version !== INSPECTION_CONTRACT_VERSION) {
     return VIOLATION;
@@ -891,7 +904,7 @@ function parseBody(body: unknown, binding: Binding, details: boolean): Inspectio
   let platform: ObservedSandbox["platform"] = { architecture: null, os: null };
   if (details) {
     const metadata = observed.providerMetadata;
-    if (!isProviderMetadata(metadata)) {
+    if (!isProviderMetadata(metadata) || !agreesWithLegacyMetadata(observed, metadata)) {
       return VIOLATION;
     }
     platform = { architecture: metadata.platform.architecture, os: metadata.platform.os };
