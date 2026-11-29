@@ -378,6 +378,8 @@ const KNOWN = Object.freeze({
     "decommissioning",
     "decommission_failed",
   ],
+  platformOs: ["linux", "Windows"],
+  platformArchitecture: ["x86_64", "arm64"],
   configuration: ["current", "prior", "mismatch"],
   snapshot: [SUPPORTED_PROFILE.image.qualifiedSnapshot],
   state: [
@@ -1206,7 +1208,10 @@ function observe(envelope: ObservedEnvelope): ObservedSandbox {
       autoPauseInterval: echoedInteger(observed.autoPauseInterval),
       autoStopInterval: echoedInteger(observed.autoStopInterval),
     },
-    platform: envelope.platform,
+    platform: {
+      architecture: known(envelope.platform.architecture, KNOWN.platformArchitecture),
+      os: known(envelope.platform.os, KNOWN.platformOs),
+    },
     resources: {
       cpu: echoedInteger(observed.cpu),
       diskGiB: echoedInteger(observed.diskGib),
@@ -1531,7 +1536,7 @@ export function isLiveReady(value: PreflightResult): boolean {
 
 /**
  * Bounded by construction: every string is a literal, an alias, a member of
- * a fixed set, a bounded negotiated platform string, or a strict three-part version; every observed number is a
+ * a fixed set, or a strict three-part version; every observed number is a
  * count from 0 to 1024 or an integer inside `ECHOED_INTEGER`. The volume
  * count uses the detail contract bound or the legacy `echoedCount` bound.
  */
