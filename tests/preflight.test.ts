@@ -5685,6 +5685,25 @@ test("#322 detail: negotiation forwards literal true and keeps default v1 strict
   assert.deepEqual(codes(legacy), ["inspection_contract_violation"]);
 });
 for (const field of DETAIL_FIELDS) {
+  for (const condition of ["contradictory", "missing", "mistyped"] as const) {
+    test(`#322 detail: refuses ${condition} legacy ${field}`, async () => {
+      const { result } = await detailCase(({ body: { observed } }) => {
+        switch (condition) {
+          case "contradictory":
+            observed[field] = field === "volumes" ? 1 : true;
+            break;
+          case "missing":
+            delete observed[field];
+            break;
+          case "mistyped":
+            observed[field] = field === "volumes" ? "0" : "false";
+            break;
+        }
+      });
+      assert.equal(result.status, "unavailable");
+      assert.deepEqual(codes(result), ["inspection_contract_violation"]);
+    });
+  }
   test(`#322 detail: unknown ${field} never falls back to legacy absence`, async () => {
     const { result } = await detailCase(a => a.body.observed.providerMetadata[field] = null);
     assert.equal(result.status, "incompatible");
