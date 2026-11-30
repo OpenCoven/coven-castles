@@ -6308,3 +6308,48 @@ test("#322 detail: the plain-data budget and refusal-body guards remain active",
   assert.deepEqual(codes(refusal), ["unauthenticated"]);
   assert.equal(reads, 0);
 });
+
+test("#323 detail: preserves each platform observation and refuses a snapshot conflict", async () => {
+  for (const [os, architecture] of [
+    ["Windows", "x86_64"], [null, null], ["linux", null], [null, "arm64"],
+    ["linux", "x86_64"], ["linux", "arm64"],
+  ] as const) {
+    const { result } = await detailCase(answer => {
+      answer.body.observed.providerMetadata.platform = { os, architecture };
+    });
+    const rendered = JSON.parse(renderJson(result));
+    assert.deepEqual(rendered.sourcePolicy.platform, SUPPORTED_PROFILE.platform);
+    const summary = os === null && architecture === null
+      ? "platform not reported"
+      : `platform OS ${JSON.stringify(os)}, architecture ${JSON.stringify(architecture)}`;
+    assert.ok(renderHuman(result).includes(summary));
+    assert.deepEqual(
+      { platform: rendered.observed.platform, status: rendered.status, reasons: rendered.reasons },
+      { platform: { os, architecture }, status: os === "Windows" ? "incompatible" : "ready",
+        reasons: os === "Windows" ? [{ code: "platform_mismatch", field: "platform.os" }] : [] },
+    );
+  }
+});
+
+for (const [field, input, sibling] of [
+  ["os", "fixture-private-os", "arm64"],
+  ["architecture", "fixture-private-architecture", "linux"],
+] as const) {
+  test(`#323 public output with unsupported ${field}`, async () => {
+    const isOs = field === "os";
+    const { result } = await detailCase(answer => {
+      answer.body.observed.providerMetadata.platform = isOs
+        ? { os: input, architecture: sibling }
+        : { os: sibling, architecture: input };
+    });
+    const json = renderJson(result);
+    const human = renderHuman(result);
+    const leak = { result: JSON.stringify(result).includes(input), json: json.includes(input), human: human.includes(input) };
+    assert.deepEqual(leak, { result: false, json: false, human: false });
+    const expected = isOs ? { os: "unrecognised", architecture: sibling } : { os: sibling, architecture: "unrecognised" };
+    assert.deepEqual(JSON.parse(json).observed.platform, expected);
+    assert.ok(human.includes(`platform OS "${expected.os}", architecture "${expected.architecture}"`));
+    assert.equal(result.status, isOs ? "incompatible" : "ready");
+    assert.deepEqual(result.reasons, isOs ? [{ code: "platform_mismatch", field: "platform.os" }] : []);
+  });
+}
